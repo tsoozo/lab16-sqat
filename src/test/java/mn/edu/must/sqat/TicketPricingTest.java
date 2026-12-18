@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Random;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,7 +16,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  * TicketPricing-ийн тестүүд.
  *
  * <p>Эхний 8 тест — starter-ын регресс тестүүд (өөрчлөөгүй).
- * Үлдсэн нь test-design.md-ийн T1-T24 төлөвлөгөөг хэрэгжүүлнэ.
+ * Дараагийнх нь test-design.md-ийн T1-T24 төлөвлөгөөг хэрэгжүүлнэ (PR #1).
+ * Сүүлийн хэсэг — PR #2: санамсаргүй хайлтаар шалгах шинж чанарууд (property).
  * Хүлээгдэх утга бүрийг Javadoc-ийн спецификациас тооцсон (кодоос биш).</p>
  */
 class TicketPricingTest {
@@ -144,5 +147,46 @@ class TicketPricingTest {
     @ValueSource(ints = {-1, 121})
     void finalPriceRejectsInvalidAge(int age) {
         assertThrows(IllegalArgumentException.class, () -> tp.finalPrice(age, false, 1));
+    }
+
+    // ---------- PR #2: шинж чанарын (property) тестүүд — санамсаргүй хайлт ----------
+
+    private static final int SAMPLES = 2000;
+
+    @Test
+    @DisplayName("property: хүчинтэй оролтод эцсийн үнэ хэзээ ч сөрөг биш, 12000-аас хэтрэхгүй")
+    void finalPriceIsNeverNegativeNorAboveMax() {
+        Random rnd = new Random(16);
+        for (int i = 0; i < SAMPLES; i++) {
+            int age = rnd.nextInt(121);
+            boolean weekend = rnd.nextBoolean();
+            int group = 1 + rnd.nextInt(30);
+            int price = tp.finalPrice(age, weekend, group);
+            assertTrue(price >= 0 && price <= 12000,
+                    "finalPrice(" + age + ", " + weekend + ", " + group + ") = " + price);
+        }
+    }
+
+    @Test
+    @DisplayName("property: бүлгийн хөнгөлөлттэй үнэ хөнгөлөлтгүйгээс их биш")
+    void groupPriceNeverExceedsSinglePrice() {
+        Random rnd = new Random(17);
+        for (int i = 0; i < SAMPLES; i++) {
+            int age = rnd.nextInt(121);
+            boolean weekend = rnd.nextBoolean();
+            int group = 1 + rnd.nextInt(30);
+            assertTrue(tp.finalPrice(age, weekend, group) <= tp.finalPrice(age, weekend, 1),
+                    "age=" + age + ", weekend=" + weekend + ", group=" + group);
+        }
+    }
+
+    @Test
+    @DisplayName("property: амралтын өдрийн үнэ = энгийн өдрийн үнэ + суурь үнийн 20% (бүх нас)")
+    void weekendAddsExactlyTwentyPercentOfBase() {
+        for (int age = 0; age <= 120; age++) {
+            int base = tp.basePrice(age);
+            assertEquals(base + base * 20 / 100, tp.finalPrice(age, true, 1), "age=" + age);
+            assertEquals(base, tp.finalPrice(age, false, 1), "age=" + age);
+        }
     }
 }
